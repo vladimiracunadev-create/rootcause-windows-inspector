@@ -1,50 +1,37 @@
-<div align="center">
-
-# 🔍 RootCause · Windows Inspector
-
-## **Software forense de ciberseguridad para Windows, escrito en Rust**
-
-**Cualquier distorsión anómala de los recursos de un equipo —CPU, disco, memoria, red, procesos, autoarranque o servicios— puede ser el primer indicio de que algo está ocurriendo. RootCause vigila esas distorsiones de forma agnóstica, correlaciona las señales en incidentes y explica la causa raíz con evidencia.**
+```
+╔═══════════════════════════════════════════════════════════════════════════════════╗
+║                                                                                   ║
+║  ██████╗  ██████╗  ██████╗ ████████╗ ██████╗  █████╗ ██╗   ██╗███████╗███████╗    ║
+║  ██╔══██╗██╔═══██╗██╔═══██╗╚══██╔══╝██╔════╝ ██╔══██╗██║   ██║██╔════╝██╔════╝    ║
+║  ██████╔╝██║   ██║██║   ██║   ██║   ██║      ███████║██║   ██║███████╗█████╗      ║
+║  ██╔══██╗██║   ██║██║   ██║   ██║   ██║      ██╔══██║██║   ██║╚════██║██╔══╝      ║
+║  ██║  ██║╚██████╔╝╚██████╔╝   ██║   ╚██████╗ ██║  ██║╚██████╔╝███████║███████╗    ║
+║  ╚═╝  ╚═╝ ╚═════╝  ╚═════╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝ ╚═════╝╚══════╝╚══════╝      ║
+║                                                                                   ║
+║                     W I N D O W S   I N S P E C T O R                             ║
+║               Forensic diagnostics · Built in Rust · v0.19.0                      ║
+╚═══════════════════════════════════════════════════════════════════════════════════╝
+```
 
 [![CI Windows](https://github.com/vladimiracunadev-create/rootcause-windows-inspector/actions/workflows/ci.yml/badge.svg)](https://github.com/vladimiracunadev-create/rootcause-windows-inspector/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-edition%202024-orange.svg)](https://www.rust-lang.org/)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey.svg)](docs/REQUIREMENTS.md)
+[![Version](https://img.shields.io/badge/version-0.19.0-green.svg)](docs/ROADMAP.md)
 
-[![Versión](https://img.shields.io/badge/versión-0.19.0-e67e22?style=for-the-badge)](docs/ROADMAP.md)
-[![Ediciones](https://img.shields.io/badge/ediciones-5-7c5cff?style=for-the-badge)](#-ediciones-del-producto)
-[![Rust](https://img.shields.io/badge/rust-edition%202024-000000?style=for-the-badge&logo=rust)](https://www.rust-lang.org/)
-[![Telemetría](https://img.shields.io/badge/telemetría-cero-3fb950?style=for-the-badge)](#-estado-verificable)
-
-[🌐 Página del producto](https://vladimiracunadev-create.github.io/rootcause-windows-inspector/) ·
-[⬇️ Descargar](https://github.com/vladimiracunadev-create/rootcause-windows-inspector/releases/latest) ·
-[📘 Manual de usuario](docs/MANUAL_USUARIO.md) ·
-[🛡️ Qué detecta hoy](docs/DETECCION_AMENAZAS.md) ·
-[🗺️ Roadmap](docs/ROADMAP.md)
-
-**Windows 10 · Windows 11 · Rust edition 2024 · ETW + WPR · Apache-2.0**
-
-</div>
+🌐 **[Página del producto →](https://vladimiracunadev-create.github.io/rootcause-windows-inspector/)**  ·  📘 **[Manual de usuario →](docs/MANUAL_USUARIO.md)** (qué es cada cosa, en claro)
 
 ---
 
-> [!IMPORTANT]
+**RootCause es un software forense de ciberseguridad para Windows**, escrito en **Rust**.
+
+Nace de una idea que es su razón de existir: **cualquier distorsión anómala de los recursos de un equipo —CPU, disco, memoria, red, procesos, autoarranque o servicios— puede ser el primer indicio de que algo está ocurriendo.** No solo lentitud: también malware activo, persistencia, exfiltración, un binario secuestrado o un control de seguridad que se apagó. RootCause **vigila esas distorsiones de forma agnóstica** (no necesita saber *qué* amenaza es para notar que "algo se comporta distinto"), **correlaciona las señales** en incidentes y **explica la causa raíz con evidencia** — el indicio temprano que te dice **dónde mirar**.
+
 > **Diagnóstico primero. Intervención después.**
-> RootCause es un **sensor forense y de apoyo a la decisión**, no un antivirus ni un EDR: no elimina malware ni bloquea por firma. Detecta **indicios de comportamiento** —persistencia, tráfico saliente inusual, ejecución en rutas sospechosas, escritura agresiva tipo ransomware, cryptojacking—, deja registro y **complementa** a tu antivirus/EDR.
 
-## ✅ Estado verificable
+Es un **sensor forense y de apoyo a la decisión**, no un antivirus ni un EDR: no elimina malware ni bloquea por firma — **detecta indicios de comportamiento** (persistencia, tráfico saliente inusual, ejecución en rutas sospechosas, escritura agresiva tipo ransomware, cryptojacking…), deja registro y **complementa** a tu antivirus/EDR. También responde el lado "rendimiento" del mismo problema: qué proceso, carpeta, servicio o conexión está degradando el equipo.
 
-| Superficie | Evidencia |
-|---|---|
-| 📦 **Distribución** | **5 ediciones** por release: `RootCause-Setup.exe` · `RootCause-Portable.zip` · `RootCause-CLI-Portable.zip` · `RootCause.psm1` · `RootCause-VSCode-Extension.vsix` |
-| 🔐 **Integridad** | `SHA256SUMS.txt` publicado en cada release · manifest Scoop |
-| 🏷️ **Historial** | **16 releases** etiquetadas, de `v0.5.0` a `v0.19.0` |
-| 🦀 **Motor** | Rust edition 2024 · captura vía **ETW + WPR** |
-| 🖥️ **Plataforma** | Windows 10 y 11 · sin dependencias de runtime externas |
-| 🔒 **Privacidad** | **Telemetría cero** — no envía datos a ningún servidor |
-
-
-No solo lentitud: también malware activo, persistencia, exfiltración, un binario secuestrado o un control de seguridad que se apagó. RootCause no necesita saber *qué* amenaza es para notar que algo se comporta distinto: entrega **el indicio temprano que te dice dónde mirar**. Y responde el otro lado del mismo problema —qué proceso, carpeta, servicio o conexión está degradando el equipo.
-
-> 🛡️ **Qué detecta hoy, amenaza por amenaza, con honestidad:** [`docs/DETECCION_AMENAZAS.md`](docs/DETECCION_AMENAZAS.md)
+> 🛡️ **Qué detecta hoy, amenaza por amenaza (con honestidad):** [`docs/DETECCION_AMENAZAS.md`](docs/DETECCION_AMENAZAS.md)
 
 ---
 
