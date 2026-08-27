@@ -16,7 +16,7 @@
 |---|---|---|
 | [R-01](#r-01--escapado-incorrecto-de-comillas-en-la-notificación-toast) | Inyección de comandos en la notificación toast | `windows::escape_ps_single_quoted` centraliza la regla (`'` → `''`). `ai.rs` la reutiliza. 4 tests |
 | [R-02](#r-02--un-error-de-base-de-datos-deja-la-detección-ciega-en-silencio) | Detección ciega en silencio ante fallo de base de datos | `DiffOutcome` de tres estados + alerta *"Detección de cambios no disponible"*. 4 tests |
-| [R-03](#r-03--sin-auditoría-de-vulnerabilidades-de-dependencias) | Sin auditoría de dependencias | `cargo audit` en `ci.yml` (informativo de momento; ver la entrada) |
+| [R-03](#r-03--sin-auditoría-de-vulnerabilidades-de-dependencias) | Sin auditoría de dependencias | `cargo audit` en `ci.yml` como **gate** + `.cargo/audit.toml` con 3 exclusiones justificadas |
 | [R-16](#r-16--rutas-absolutas-de-la-máquina-del-autor-en-scripts-versionados) | Rutas absolutas en scripts versionados | `run_fmt.ps1` y `run_check.ps1` resuelven cargo por PATH/rustup y usan `$PSScriptRoot` |
 | [R-17](#r-17--desincronización-de-versión-en-cuatro-lugares) | Desincronización de versión en cuatro lugares | Los cuatro sincronizados; el cuerpo del release pasa a enlazar en vez de duplicar |
 | [R-23](#r-23--el-paso-de-verificación-del-release-no-comprueba-el-tamaño) | Artefacto vacío pasaba la verificación del release | Se comprueba `Length >= 1024` |
@@ -58,7 +58,7 @@ Cada hallazgo tiene:
 |---|---|:--:|:--:|
 | [R-01](#r-01--escapado-incorrecto-de-comillas-en-la-notificación-toast) | Escapado incorrecto de comillas en la notificación toast | 🔴 | ✅ **Resuelto** |
 | [R-02](#r-02--un-error-de-base-de-datos-deja-la-detección-ciega-en-silencio) | Un error de base de datos deja la detección ciega en silencio | 🔴 | ✅ **Resuelto** |
-| [R-03](#r-03--sin-auditoría-de-vulnerabilidades-de-dependencias) | Sin auditoría de vulnerabilidades de dependencias | 🟠 | ✅ Resuelto (informativo) |
+| [R-03](#r-03--sin-auditoría-de-vulnerabilidades-de-dependencias) | Sin auditoría de vulnerabilidades de dependencias | 🟠 | ✅ **Resuelto** (gate) |
 | [R-04](#r-04--sin-ningún-sistema-de-logs) | Sin ningún sistema de logs | 🟠 | ⏳ Pendiente — Medio |
 | [R-05](#r-05--sin-cobertura-de-pruebas-en-los-módulos-más-críticos) | Sin cobertura de pruebas en los módulos más críticos | 🟠 | ⏳ Parcial — Medio |
 
@@ -170,11 +170,18 @@ el código; solo falta aplicarlo aquí.
 
 ### R-03 · Sin auditoría de vulnerabilidades de dependencias
 
-> ✅ **RESUELTO (primera fase).** `ci.yml` ejecuta `cargo audit` en cada push. Va con
-> `continue-on-error: true` **a propósito y de forma temporal**: el árbol nunca se había
-> auditado y no se pudo comprobar en local (instalar `cargo-audit` exige el enlazador
-> MSVC). Se introduce primero la visibilidad; en cuanto el primer informe confirme el
-> estado real, quitar esa línea convierte el paso en un gate.
+> ✅ **RESUELTO.** `ci.yml` ejecuta `cargo audit` en cada push **como gate**.
+>
+> La primera ejecución real (2026-08-27, 375 dependencias contra 1 226 avisos) encontró
+> **3 vulnerabilidades y 12 avisos**. Investigadas una a una: las tres proceden de crates
+> que **solo se compilan en Linux** —`quick-xml` vía `wayland-scanner`, y la ruta Unix de
+> `webbrowser` vía `egui-winit`—, así que **ninguna afecta al producto en Windows**. Se
+> ignoran por ID en `.cargo/audit.toml`, con su justificación; un aviso nuevo sobre esas
+> mismas crates sí rompería la construcción.
+>
+> Queda anotado para vigilar: RUSTSEC-2026-0190 (unsoundness en `anyhow`), que sí se
+> compila en Windows, aunque es un aviso de *unsoundness* y no rompe el gate.
+> Detalle en [11 · §9.3](11-security.md#93-resultado-de-la-primera-auditoría-real).
 
 
 | | |

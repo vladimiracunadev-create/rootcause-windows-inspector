@@ -68,18 +68,13 @@ jobs:
         shell: pwsh
         run: cargo build --release --no-default-features --target-dir target/cli
 
-      # Sin esto no hay ninguna vigilancia de CVE sobre las dependencias.
-      # `rusqlite` con feature `bundled` compila SQLite desde fuente, así que
-      # hereda sus vulnerabilidades hasta que se actualice la crate.
+      # Vigilancia de CVE sobre las 375 dependencias del árbol. Es un GATE: una
+      # vulnerabilidad nueva rompe la construcción.
       #
-      # `continue-on-error: true` a propósito y de forma TEMPORAL: el árbol de
-      # dependencias nunca se ha auditado, así que se introduce primero la
-      # VISIBILIDAD (el informe queda en el log de cada ejecución) y solo después,
-      # una vez resueltos los avisos que aparezcan, se quita esta línea para que
-      # pase a ser un gate real. Un gate que falla desde el primer día se acaba
-      # ignorando.
+      # Los avisos que se ignoran están en `.cargo/audit.toml`, cada uno con su
+      # justificación. Hoy son 3, y los tres proceden de crates que solo se
+      # compilan en Linux (wayland-scanner, y la ruta Unix de webbrowser).
       - name: Auditoria de vulnerabilidades en dependencias
-        continue-on-error: true
         shell: pwsh
         run: |
           cargo install cargo-audit --locked

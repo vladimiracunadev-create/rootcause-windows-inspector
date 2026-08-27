@@ -382,7 +382,7 @@ directorio en Windows en versiones recientes.
 |---|---|
 | Dependencias directas de runtime | 13 (2 opcionales, solo con feature `gui`) |
 | Dependencias de build | 1 (`winres`) |
-| Paquetes totales fijados en `Cargo.lock` | **317** |
+| Paquetes totales fijados en `Cargo.lock` | **317** (375 al resolver todas las plataformas) |
 | Lockfile versionado | ✅ Sí — la resolución es reproducible y auditable |
 
 | Dependencia | Versión | Superficie que aporta |
@@ -411,17 +411,41 @@ directorio en Windows en versiones recientes.
 - **No hay ninguna crate de red ni de TLS.** Es la razón de que la llamada de IA vaya por
   PowerShell, y también la razón de que la superficie de red sea nula.
 
-### 9.2 Lo que no se comprobó
+### 9.2 Auditoría de vulnerabilidades
 
-`REQUIERE VALIDACIÓN` — no se pudo ejecutar `cargo audit` en el equipo de análisis
-(instalarlo exige compilarlo, y falta el enlazador MSVC). **No se puede afirmar que las
-317 dependencias estén libres de vulnerabilidades conocidas.**
+✅ **Resuelto y ejecutado.** `ci.yml` ejecuta `cargo audit` en cada push, como **gate**:
+una vulnerabilidad nueva rompe la construcción.
 
-✅ **Ya está en la CI**: `ci.yml` ejecuta `cargo audit` en cada push y deja el informe en
-el log. Va con `continue-on-error: true` de forma temporal, porque un gate que falla desde
-el primer día se acaba ignorando; en cuanto el primer informe confirme el estado real del
-árbol, quitar esa línea lo convierte en un gate. Registrado en
-[15 · R-03](15-risks-and-technical-debt.md).
+### 9.3 Resultado de la primera auditoría real
+
+Ejecutada en CI el 2026-08-27 sobre **375 dependencias** del árbol, contra 1 226 avisos de
+la base de RustSec:
+
+| Aviso | Crate | Severidad | Quién la arrastra | ¿Afecta al producto? |
+|---|---|---|---|---|
+| RUSTSEC-2026-0194 | `quick-xml 0.39.2` | 7.5 (alta) | `wayland-scanner 0.31.9` | ❌ **No.** Wayland solo se compila en Linux |
+| RUSTSEC-2026-0195 | `quick-xml 0.39.2` | 7.5 (alta) | `wayland-scanner 0.31.9` | ❌ **No.** Ídem |
+| RUSTSEC-2026-0257 | `webbrowser 0.8.15` | — | `egui-winit 0.27.2` | ❌ **No.** El fallo es la gestión de la variable `BROWSER` **en Unix** |
+
+**Las tres vulnerabilidades están en rutas de código que nunca se compilan ni se ejecutan
+en Windows**, la única plataforma soportada. `cargo audit` lee `Cargo.lock`, que incluye
+las dependencias de todas las plataformas; de ahí que aparezcan crates de Linux, Wayland y
+GTK que el binario de Windows no contiene.
+
+Se documentan y se ignoran de forma deliberada en `.cargo/audit.toml`, con la
+justificación de cada una. **Ignorar es por ID concreto**, así que un aviso nuevo sobre las
+mismas crates sí rompería la construcción.
+
+Además hay **12 avisos de tipo `unmaintained` / `unsound`**, que no rompen la construcción
+y quedan visibles en el log. Casi todos son los bindings GTK3 que llegan por la rama Linux
+de `eframe`. **La excepción que sí conviene vigilar** es RUSTSEC-2026-0190 —unsoundness en
+`anyhow::Error::downcast_mut()`—, porque `anyhow` sí se compila en Windows. Es un aviso de
+*unsoundness*, no una vulnerabilidad explotable, y está registrado para revisarlo en la
+próxima actualización de dependencias.
+
+> **Conclusión honesta**: el árbol no tiene ninguna vulnerabilidad conocida que afecte al
+> producto tal como se distribuye. La mayoría del ruido desaparecería al actualizar
+> `eframe`/`egui`, que es lo que arrastra toda la rama Linux.
 
 ## 10. Registro y auditoría
 
@@ -581,7 +605,7 @@ hash. **Mitigación pendiente**: firma con certificado de firma de código.
 |---|:--:|---|
 | ~~Escapado correcto en el toast~~ | ✅ | Resuelto — §8.2 |
 | Firma digital | 🟠 Media-alta | Objetivo declarado de la versión 1.0 |
-| `cargo audit` en CI | ✅ | Añadido (informativo de momento) |
+| `cargo audit` en CI | ✅ | Añadido como **gate**; 3 avisos ignorados con justificación |
 | Huella criptográfica de la configuración | 🟡 Media | FNV → SHA-256 |
 | Lectura de la auditoría desde el producto | 🟡 Media | La tabla se escribe pero no se consulta |
 | Timeout en las invocaciones a PowerShell | 🟡 Media | Un cmdlet colgado bloquea la captura |

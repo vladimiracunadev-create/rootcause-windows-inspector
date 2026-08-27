@@ -1,0 +1,43 @@
+# Configuración de `cargo audit`.
+#
+# La auditoría se ejecuta en CI en cada push (.github/workflows/ci.yml) y es un
+# gate: si aparece una vulnerabilidad nueva, la construcción falla.
+#
+# Los avisos listados abajo se ignoran de forma DELIBERADA y JUSTIFICADA, no por
+# conveniencia. El criterio para ignorar uno es estricto:
+#
+#   1. La crate afectada NO se compila en Windows, la única plataforma soportada,
+#      o la vulnerabilidad afecta exclusivamente a una ruta de código de otra
+#      plataforma; y
+#   2. queda anotado aquí quién la arrastra y por qué no aplica.
+#
+# `cargo audit` lee Cargo.lock, que incluye las dependencias de TODAS las
+# plataformas. Por eso aparecen crates de Linux/Wayland/GTK que este producto
+# nunca compila.
+#
+# Revisar esta lista en cada actualización de dependencias: si `eframe`/`egui`
+# suben de versión, es probable que varias entradas dejen de hacer falta.
+
+[advisories]
+ignore = [
+    # RUSTSEC-2026-0194 y RUSTSEC-2026-0195 — quick-xml 0.39.2 (severidad 7.5).
+    # Origen: wayland-scanner 0.31.9, que solo se compila en Linux/Wayland.
+    # En Windows esta crate no entra en el binario. Ademas, RootCause no usa
+    # quick-xml para nada: el resumen de ETL parsea el XML linea a linea.
+    # Se resolveria solo al actualizar eframe/egui.
+    "RUSTSEC-2026-0194",
+    "RUSTSEC-2026-0195",
+
+    # RUSTSEC-2026-0257 — webbrowser 0.8.15, arrastrada por egui-winit 0.27.2.
+    # El fallo es la gestion de la variable BROWSER en Unix ("Unix `BROWSER`
+    # handling allows browser argument injection"): esa ruta de codigo no existe
+    # en Windows. Se resolveria al actualizar eframe/egui.
+    "RUSTSEC-2026-0257",
+]
+
+# Los avisos de tipo `unmaintained` y `unsound` no rompen la construccion por
+# defecto y se dejan visibles a proposito en el log. Hoy son 12, casi todos de
+# los bindings GTK3 que llegan por la rama Linux de eframe. La excepcion que si
+# conviene vigilar es RUSTSEC-2026-0190 (unsoundness en `anyhow::Error::
+# downcast_mut`), porque `anyhow` si se compila en Windows: revisar si hay una
+# version corregida en la proxima actualizacion de dependencias.
