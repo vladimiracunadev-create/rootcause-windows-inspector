@@ -10,6 +10,7 @@ use crate::models::{
     ProcessInsight, ServiceState, Severity, SystemOverview, SystemSnapshot, TempEntry,
 };
 
+/// Entradas de `build_alerts`, agrupadas para no pasar seis referencias sueltas.
 pub struct AlertBuildInputs<'a> {
     pub processes: &'a [ProcessInsight],
     pub connections: &'a [ConnectionInsight],
@@ -19,6 +20,15 @@ pub struct AlertBuildInputs<'a> {
     pub precision: &'a PrecisionStatus,
 }
 
+/// Clasifica un proceso acumulando penalizaciones independientes.
+///
+/// Devuelve `(severidad, puntaje, motivos, categoría)`. La regla de negocio
+/// central es que **la severidad no depende de una sola métrica**: un proceso
+/// puede resultar crítico sin superar ningún umbral crítico individual, solo por
+/// sumar varios indicios medianos. Es deliberado.
+///
+/// Si no se acumula ningún motivo, se inserta uno neutro para que la interfaz
+/// nunca muestre una celda vacía.
 pub fn classify_process(
     name: &str,
     exe_path: &str,
@@ -103,6 +113,15 @@ pub fn classify_process(
     (severity, score, reasons, category)
 }
 
+/// Construye las alertas priorizadas y **fija el veredicto global**.
+///
+/// Muta `overview` a propósito: es donde se decide la severidad y la razón que ve
+/// el usuario. El veredicto solo **sube**, nunca baja, gracias a que `Severity` es
+/// ordenable. El orden de evaluación es el orden de prioridad: anomalías →
+/// proceso → conexión → temporal → servicios → disponibilidad de WPR.
+///
+/// Si no se produjo ninguna alerta, inserta una de estado estable antes de
+/// recortar a `max_alerts`.
 pub fn build_alerts(
     inputs: AlertBuildInputs<'_>,
     overview: &mut SystemOverview,
@@ -249,6 +268,11 @@ pub fn build_alerts(
     alerts
 }
 
+/// Deriva el incidente dominante de una captura, o `None` si no hay nada que
+/// reportar.
+///
+/// Prioriza la anomalía más grave (la lista llega ya ordenada); si no hay
+/// anomalías, recurre a las alertas críticas.
 pub fn derive_incident(snapshot: &SystemSnapshot) -> Option<IncidentSummary> {
     if let Some(top) = snapshot.anomalies.first() {
         let probable_causes = dedupe_strings(
@@ -530,6 +554,63 @@ fn dedupe_strings(items: Vec<String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn acumulacion_de_indicios_cruza_el_umbral_critico() {
+        // La regla de negocio central del producto: la severidad NO depende de
+        // una sola métrica. Ninguna de estas tres llega a su umbral crítico por
+        // separado, pero la suma con la penalización de ruta temporal sí cruza.
+        let t = ProcessThresholds::default();
+        let (severity, score, reasons, category) = classify_process(
+            "algo.exe",
+            r"c:\users\x\appdata\local\temp\algo.exe",
+            35.0,    // >= warning (30), < critical (65)   -> +18
+            1_200.0, // >= warning (1000), < critical (2500) -> +14
+            50.0,    // >= warning (40), < critical (200)   -> +20
+            &t,
+        );
+        assert_eq!(score, 76, "18 + 14 + 20 + 24 (ruta temporal)");
+        assert_eq!(severity, Severity::Critical);
+        assert_eq!(category, "Temporal / instalador");
+        assert!(reasons.len() >= 4, "cada penalización aporta su motivo");
+    }
+
+    #[test]
+    fn proceso_tranquilo_es_saludable_y_siempre_lleva_motivo() {
+        let t = ProcessThresholds::default();
+        let (severity, score, reasons, category) = classify_process(
+            "notepad.exe",
+            r"c:\windows\system32\notepad.exe",
+            1.0,
+            40.0,
+            0.0,
+            &t,
+        );
+        assert_eq!(score, 0);
+        assert_eq!(severity, Severity::Healthy);
+        assert_eq!(category, "Sistema operativo");
+        // La UI nunca debe mostrar una celda de motivos vacía.
+        assert_eq!(reasons.len(), 1);
+    }
+
+    #[test]
+    fn los_cortes_de_severidad_son_los_esperados() {
+        let t = ProcessThresholds::default();
+        // Solo CPU de advertencia: +18 -> Warning empieza en 25, así que Healthy.
+        let (sev, score, _, _) = classify_process("x.exe", r"c:\app\x.exe", 35.0, 0.0, 0.0, &t);
+        assert_eq!(score, 18);
+        assert_eq!(sev, Severity::Healthy);
+
+        // Solo CPU crítica: +35 -> dentro del rango Warning (25..=54).
+        let (sev, score, _, _) = classify_process("x.exe", r"c:\app\x.exe", 90.0, 0.0, 0.0, &t);
+        assert_eq!(score, 35);
+        assert_eq!(sev, Severity::Warning);
+
+        // Solo escritura crítica: +40 -> sigue en Warning.
+        let (sev, score, _, _) = classify_process("x.exe", r"c:\app\x.exe", 0.0, 0.0, 250.0, &t);
+        assert_eq!(score, 40);
+        assert_eq!(sev, Severity::Warning);
+    }
     use crate::models::{AnomalyEvent, RiskLevel};
     use chrono::Utc;
 

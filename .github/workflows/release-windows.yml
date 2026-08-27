@@ -90,7 +90,14 @@ jobs:
               Write-Error "Artefacto faltante: $path"
               exit 1
             }
-            $size = (Get-Item $path).Length / 1MB
+            $bytes = (Get-Item $path).Length
+            # Existir no basta: un artefacto truncado o de 0 bytes pasaba el filtro
+            # anterior y se habria publicado igual.
+            if ($bytes -lt 1024) {
+              Write-Error "Artefacto vacio o truncado: $path ($bytes bytes)"
+              exit 1
+            }
+            $size = $bytes / 1MB
             Write-Host "OK  $path  ($([math]::Round($size, 2)) MB)" -ForegroundColor Green
           }
 
@@ -122,13 +129,15 @@ jobs:
 
             ## Novedades de esta version
 
-            - Deteccion heuristica V1 de comportamiento anomalo y posible actividad maliciosa.
-            - Correlacion simple de senales para incidentes con severidad, evidencia y posible hipotesis de causa raiz.
-            - Cobertura inicial sobre rutas sospechosas, consumo anomalo, persistencia basica, reaparicion de procesos y actividad saliente inusual.
-            - Nueva linea base de resiliencia del agente: heartbeat local, deteccion de cierre abrupto previo e integridad basica de configuracion.
-            - Estado del agente visible en GUI, snapshot exportado, `status --json` y `config show`.
-            - Recomendacion de backoff ante reinicios o cierres abruptos repetidos para evitar bucles de recuperacion torpes.
-            - RootCause complementa observabilidad y diagnostico del endpoint, pero no reemplaza un antivirus o EDR dedicado.
+            El detalle de lo entregado en cada version vive en el repositorio y se
+            actualiza con el codigo, no aqui:
+
+            - [ROADMAP.md](https://github.com/vladimiracunadev-create/rootcause-windows-inspector/blob/${{ github.ref_name }}/docs/ROADMAP.md) - que trae esta version
+            - [Mapa de versiones](https://github.com/vladimiracunadev-create/rootcause-windows-inspector/blob/${{ github.ref_name }}/docs/PLAN_MAESTRO.md) - recorrido completo del producto
+            - [Documentacion del sistema](https://github.com/vladimiracunadev-create/rootcause-windows-inspector/blob/${{ github.ref_name }}/docs/system-documentation/README.md) - arquitectura, seguridad, base de datos y trazabilidad
+
+            RootCause complementa la observabilidad y el diagnostico del endpoint,
+            pero **no reemplaza** a un antivirus o EDR dedicado.
 
             ---
 

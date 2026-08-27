@@ -208,6 +208,11 @@ impl PersistenceStore {
         Ok(rows_out)
     }
 
+    /// Carga los últimos N incidentes reconstruidos desde `payload_json`.
+    ///
+    /// Las filas cuyo payload no parsea **se descartan en silencio**: hace el sistema
+    /// tolerante a incidentes guardados por versiones anteriores, a costa de que una
+    /// corrupción no produzca ningún aviso.
     pub fn load_recent_incidents(&self, limit: usize) -> Result<Vec<IncidentSummary>> {
         let connection = Connection::open(&self.db_path)?;
         let mut statement = connection.prepare(
@@ -230,6 +235,7 @@ impl PersistenceStore {
         Ok(incidents)
     }
 
+    /// Incidente más reciente, o `None` si la tabla está vacía.
     pub fn latest_incident(&self) -> Result<Option<IncidentSummary>> {
         let connection = Connection::open(&self.db_path)?;
         let payload = connection

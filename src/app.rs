@@ -325,6 +325,11 @@ enum DockerUiAction {
 
 // ── Estado ─────────────────────────────────────────────────────────────────────
 
+/// Estado completo de la interfaz gráfica.
+///
+/// `egui` es de modo inmediato: no hay árbol de widgets retenido, así que **todo
+/// lo que se ve tiene que estar en estos campos**. Cada frame se reconstruye la
+/// interfaz entera a partir de ellos.
 pub struct RootCauseApp {
     inspector: Option<InspectorService>,
     snapshot: Option<SystemSnapshot>,
@@ -379,6 +384,12 @@ pub struct RootCauseApp {
 }
 
 impl RootCauseApp {
+    /// Construye la aplicación: fuentes, tema, motor de inspección e icono de bandeja.
+    ///
+    /// Si el motor falla al inicializarse, la app **sigue arrancando** con
+    /// `inspector: None` y muestra el error en la barra de estado, en vez de no abrir.
+    /// El icono de bandeja se crea aquí a propósito: este código corre en el hilo del
+    /// event-loop de winit, que es quien bombea sus mensajes de Windows.
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         configure_fonts(&cc.egui_ctx);
         apply_theme(&cc.egui_ctx);

@@ -12,7 +12,7 @@ use crate::models::{
 use crate::services::{
     ai::AiAdvisor,
     anomaly::{AnomalyTracker, DetectionInput, persistence_change_event},
-    baseline::{self, SurfaceSpec},
+    baseline::{self, DiffOutcome, SurfaceSpec},
     etl, netscan, network,
     persistence::{PersistenceStore, persistence_entry_key},
     resilience::ResilienceMonitor,
@@ -183,6 +183,7 @@ impl InspectorService {
         &self.config
     }
 
+    /// Crea el archivo de configuración por defecto si falta. Devuelve su ruta.
     pub fn write_default_config_if_missing(&self) -> Result<String> {
         let path = ConfigManager::write_default_if_missing(APP_NAME)?;
         Ok(path.display().to_string())
@@ -205,6 +206,7 @@ impl InspectorService {
         self.store.load_recent_incidents(limit).unwrap_or_default()
     }
 
+    /// Último incidente persistido, o `None` si aún no hay ninguno.
     pub fn latest_incident(&self) -> Option<IncidentSummary> {
         self.store.latest_incident().ok().flatten()
     }
@@ -358,7 +360,8 @@ impl InspectorService {
             false,
             &collected_at.to_rfc3339(),
         );
-        let network_change_events = self.detect_network_changes(collected_at, &mut network);
+        let (network_change_events, network_diff) =
+            self.detect_network_changes(collected_at, &mut network);
 
         let temp = temp_scan::scan_temp_overview(&self.config.thresholds.temp).unwrap_or_default();
         let events = windows::recent_system_events(18).unwrap_or_default();
@@ -366,7 +369,7 @@ impl InspectorService {
         let mut persistence_entries = windows::persistence_entries().unwrap_or_default();
         // Compara contra la baseline conocida: anota NUEVA/MODIFICADA/ELIMINADA,
         // agrega entradas sintéticas eliminadas y devuelve eventos por cada cambio.
-        let persistence_change_events =
+        let (persistence_change_events, persistence_diff) =
             self.detect_persistence_changes(collected_at, &mut persistence_entries);
         let trace_analysis = self.load_last_trace_analysis().ok().flatten();
         let precision = self.precision_status();
@@ -406,11 +409,11 @@ impl InspectorService {
             config: &self.config.anomaly,
         });
         // Cambios en servicios vigilados vs baseline (superficie genérica).
-        let service_change_events = if self.config.anomaly.watch_service_changes {
+        let (service_change_events, service_diff) = if self.config.anomaly.watch_service_changes {
             let mut service_items = windows::services_baseline_items().unwrap_or_default();
             self.detect_service_changes(collected_at, &mut service_items)
         } else {
-            Vec::new()
+            (Vec::new(), DiffOutcome::Seeded)
         };
 
         // Añade los cambios de autoarranque y de servicios, y re-ordena por
@@ -451,6 +454,37 @@ impl InspectorService {
                 pid: None,
                 path: Some(self.config_path.display().to_string()),
                 hint: "Corrige el JSON o genera un archivo limpio con `rootcause config init`"
+                    .to_owned(),
+            });
+        }
+
+        // Si alguna superficie vigilada no pudo compararse contra su baseline, la
+        // detección de cambios quedó CIEGA en este ciclo. Hacerlo visible es
+        // imprescindible: sin esta alerta el producto seguiría mostrando procesos
+        // y conexiones con normalidad y aparentaría funcionar.
+        let blind_surfaces: Vec<&str> = [
+            ("autoarranque", persistence_diff),
+            ("servicios", service_diff),
+            ("red conocida", network_diff),
+        ]
+        .into_iter()
+        .filter(|(_, outcome)| outcome.is_unavailable())
+        .map(|(name, _)| name)
+        .collect();
+        if !blind_surfaces.is_empty() {
+            alerts.push(Alert {
+                severity: Severity::Warning,
+                title: "Detección de cambios no disponible".to_owned(),
+                detail: format!(
+                    "No se pudo leer la baseline de: {}. En esta captura NO se \
+                     detectan cambios en esas superficies.",
+                    blind_surfaces.join(", ")
+                ),
+                pid: None,
+                path: Some(self.store.db_path().display().to_string()),
+                hint: "Revisa que la base de datos exista y sea legible. Si está \
+                       corrupta, restaura una copia antes de borrarla: borrarla \
+                       resembraría las baselines con el estado actual del equipo."
                     .to_owned(),
             });
         }
@@ -818,16 +852,16 @@ impl InspectorService {
     /// de cambio. Si la baseline está vacía (primera ejecución), la siembra con
     /// el estado actual y no marca nada como cambio (primera foto = estado bueno).
     /// Devuelve `true` si había una baseline previa contra la que comparar.
-    fn diff_persistence_baseline(&self, entries: &mut Vec<PersistenceEntry>) -> bool {
+    fn diff_persistence_baseline(&self, entries: &mut Vec<PersistenceEntry>) -> DiffOutcome {
         let baseline = match self.store.load_persistence_baseline() {
             Ok(baseline) => baseline,
-            Err(_) => return false,
+            Err(_) => return DiffOutcome::Unavailable,
         };
 
         if baseline.is_empty() {
             // Primera foto: aceptar todo como baseline "buena conocida".
             let _ = self.store.replace_persistence_baseline(entries);
-            return false;
+            return DiffOutcome::Seeded;
         }
 
         let mut current_keys = HashSet::new();
@@ -851,7 +885,7 @@ impl InspectorService {
             }
         }
 
-        true
+        DiffOutcome::Compared
     }
 
     /// Ejecuta la comparación con la baseline y genera un evento por cada cambio.
@@ -859,16 +893,17 @@ impl InspectorService {
         &self,
         collected_at: DateTime<Utc>,
         entries: &mut Vec<PersistenceEntry>,
-    ) -> Vec<AnomalyEvent> {
-        let had_baseline = self.diff_persistence_baseline(entries);
-        if !had_baseline || !self.config.anomaly.watch_persistence {
-            return Vec::new();
+    ) -> (Vec<AnomalyEvent>, DiffOutcome) {
+        let outcome = self.diff_persistence_baseline(entries);
+        if !outcome.compared() || !self.config.anomaly.watch_persistence {
+            return (Vec::new(), outcome);
         }
-        entries
+        let events = entries
             .iter()
             .filter(|entry| entry.change_status.is_change())
             .filter_map(|entry| persistence_change_event(collected_at, entry))
-            .collect()
+            .collect();
+        (events, outcome)
     }
 
     /// Reconoce el estado actual de autoarranque como la nueva baseline "buena".
@@ -890,7 +925,7 @@ impl InspectorService {
     /// respecto a la baseline conocida. Uso principal: CLI.
     pub fn autostart_entries_with_changes(&self) -> Vec<PersistenceEntry> {
         let mut entries = windows::persistence_entries().unwrap_or_default();
-        self.diff_persistence_baseline(&mut entries);
+        let _ = self.diff_persistence_baseline(&mut entries);
         entries
     }
 
@@ -900,16 +935,17 @@ impl InspectorService {
         &self,
         collected_at: DateTime<Utc>,
         items: &mut Vec<WatchedItem>,
-    ) -> Vec<AnomalyEvent> {
-        let had_baseline = baseline::diff_surface(&self.store, SERVICE_SURFACE.id, items);
-        if !had_baseline {
-            return Vec::new();
+    ) -> (Vec<AnomalyEvent>, DiffOutcome) {
+        let outcome = baseline::diff_surface(&self.store, SERVICE_SURFACE.id, items);
+        if !outcome.compared() {
+            return (Vec::new(), outcome);
         }
-        items
+        let events = items
             .iter()
             .filter(|item| item.change_status.is_change())
             .filter_map(|item| baseline::surface_change_event(collected_at, &SERVICE_SURFACE, item))
-            .collect()
+            .collect();
+        (events, outcome)
     }
 
     /// Reconoce el estado actual de los servicios como la nueva baseline "buena".
@@ -929,7 +965,7 @@ impl InspectorService {
     /// Lista los servicios anotados con su estado de cambio vs baseline. CLI.
     pub fn service_entries_with_changes(&self) -> Vec<WatchedItem> {
         let mut items = windows::services_baseline_items().unwrap_or_default();
-        baseline::diff_surface(&self.store, SERVICE_SURFACE.id, &mut items);
+        let _ = baseline::diff_surface(&self.store, SERVICE_SURFACE.id, &mut items);
         items
     }
 
@@ -940,7 +976,7 @@ impl InspectorService {
     pub fn scan_network(&self, deep: bool) -> NetworkScan {
         let raw = windows::network_scan_raw(deep).unwrap_or_default();
         let mut scan = netscan::scan_from_json(&raw, deep, &Utc::now().to_rfc3339());
-        self.annotate_network_changes(&mut scan);
+        let _ = self.annotate_network_changes(&mut scan);
         scan
     }
 
@@ -948,9 +984,9 @@ impl InspectorService {
     /// estado de cambio en cada uno, añade filas sintéticas para los que ya no
     /// responden y re-clasifica severidad/motivo. Si no hay baseline (primera
     /// vez), la siembra en silencio. Devuelve `true` si había baseline previa.
-    fn annotate_network_changes(&self, scan: &mut NetworkScan) -> bool {
+    fn annotate_network_changes(&self, scan: &mut NetworkScan) -> DiffOutcome {
         let mut items = netscan::device_watch_items(&scan.devices);
-        let had_baseline = baseline::diff_surface(&self.store, NETWORK_SURFACE_ID, &mut items);
+        let outcome = baseline::diff_surface(&self.store, NETWORK_SURFACE_ID, &mut items);
 
         let mut status_by_key: HashMap<String, PersistenceChange> = HashMap::new();
         for item in &items {
@@ -979,7 +1015,7 @@ impl InspectorService {
             .iter()
             .filter(|device| device.change_status == PersistenceChange::Added)
             .count();
-        had_baseline
+        outcome
     }
 
     /// Anota el escaneo con los cambios vs baseline y genera un evento por cada
@@ -988,18 +1024,20 @@ impl InspectorService {
         &self,
         collected_at: DateTime<Utc>,
         scan: &mut NetworkScan,
-    ) -> Vec<AnomalyEvent> {
-        let had_baseline = self.annotate_network_changes(scan);
-        if !had_baseline
+    ) -> (Vec<AnomalyEvent>, DiffOutcome) {
+        let outcome = self.annotate_network_changes(scan);
+        if !outcome.compared()
             || !self.config.anomaly.enabled
             || !self.config.anomaly.watch_network_devices
         {
-            return Vec::new();
+            return (Vec::new(), outcome);
         }
-        scan.devices
+        let events = scan
+            .devices
             .iter()
             .filter_map(|device| netscan::new_device_event(collected_at, device))
-            .collect()
+            .collect();
+        (events, outcome)
     }
 
     /// Reconoce el estado actual de la red como la nueva baseline "conocida". A

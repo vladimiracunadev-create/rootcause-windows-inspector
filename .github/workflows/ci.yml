@@ -61,6 +61,30 @@ jobs:
         shell: pwsh
         run: cargo build --release --verbose
 
+      # La edición CLI-only (~4 MB) se compila solo en el pipeline de release, así
+      # que un cambio que rompa `--no-default-features` no se detectaba hasta
+      # entonces. Aquí se detecta en el mismo push.
+      - name: Build edicion CLI-only
+        shell: pwsh
+        run: cargo build --release --no-default-features --target-dir target/cli
+
+      # Sin esto no hay ninguna vigilancia de CVE sobre las dependencias.
+      # `rusqlite` con feature `bundled` compila SQLite desde fuente, así que
+      # hereda sus vulnerabilidades hasta que se actualice la crate.
+      #
+      # `continue-on-error: true` a propósito y de forma TEMPORAL: el árbol de
+      # dependencias nunca se ha auditado, así que se introduce primero la
+      # VISIBILIDAD (el informe queda en el log de cada ejecución) y solo después,
+      # una vez resueltos los avisos que aparezcan, se quita esta línea para que
+      # pase a ser un gate real. Un gate que falla desde el primer día se acaba
+      # ignorando.
+      - name: Auditoria de vulnerabilidades en dependencias
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
+
       - name: Publicar binario release como artefacto CI
         uses: actions/upload-artifact@v4
         with:

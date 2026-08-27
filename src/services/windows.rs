@@ -836,16 +836,28 @@ fn extract_target_path(command: &str) -> Option<String> {
     }
 }
 
+/// Escapa un texto para insertarlo dentro de una cadena PowerShell delimitada
+/// por comillas simples.
+///
+/// En PowerShell, dentro de `'...'` la barra invertida **no** es un carácter de
+/// escape: la única forma de representar una comilla simple es duplicarla. Usar
+/// `\'` cierra la cadena y deja el resto del texto como código ejecutable.
+///
+/// Importa porque parte del texto que se interpola procede de datos observados
+/// del sistema —nombres de proceso, rutas, mensajes de eventos—, y un adversario
+/// controla el nombre de archivo de su propio ejecutable.
+pub fn escape_ps_single_quoted(value: &str) -> String {
+    value.replace('\'', "''")
+}
+
 /// Muestra una notificación toast de Windows (no bloqueante, fire-and-forget).
 pub fn show_toast_notification(title: &str, body: &str) {
     #[cfg(target_os = "windows")]
     {
-        let safe_title = title.replace('\'', "\\'");
-        let safe_body = body
-            .replace('\'', "\\'")
-            .chars()
-            .take(200)
-            .collect::<String>();
+        let safe_title = escape_ps_single_quoted(title);
+        // El cuerpo se recorta ANTES de escapar: recortar después podría partir
+        // un par `''` por la mitad y volver a romper la cadena.
+        let safe_body = escape_ps_single_quoted(&body.chars().take(200).collect::<String>());
         let script = format!(
             r#"try {{
   $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
@@ -929,4 +941,47 @@ fn parse_cmdline_json(raw: &str) -> HashMap<u32, String> {
         }
     }
     map
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escapa_comillas_duplicandolas_no_con_barra() {
+        // En PowerShell, dentro de '...' la comilla se representa duplicándola.
+        // `\'` cerraría la cadena y dejaría el resto como código ejecutable.
+        assert_eq!(escape_ps_single_quoted("O'Brien"), "O''Brien");
+        assert!(!escape_ps_single_quoted("O'Brien").contains('\\'));
+    }
+
+    #[test]
+    fn escapado_neutraliza_intento_de_inyeccion() {
+        // Nombre de proceso hostil: en Windows un archivo puede llamarse así.
+        let hostil = "a'; Start-Process calc; '";
+        let escapado = escape_ps_single_quoted(hostil);
+        // Ninguna comilla queda sin duplicar: la cadena PowerShell no se cierra.
+        assert_eq!(escapado.matches('\'').count() % 2, 0);
+        assert_eq!(escapado, "a''; Start-Process calc; ''");
+    }
+
+    #[test]
+    fn escapado_no_altera_texto_sin_comillas() {
+        assert_eq!(
+            escape_ps_single_quoted("Proceso critico: svchost.exe"),
+            "Proceso critico: svchost.exe"
+        );
+        assert_eq!(escape_ps_single_quoted(""), "");
+    }
+
+    #[test]
+    fn ip_de_firewall_rechaza_metacaracteres_de_shell() {
+        assert!(is_valid_firewall_ip("203.0.113.10"));
+        assert!(is_valid_firewall_ip("2001:db8::1"));
+        assert!(!is_valid_firewall_ip(""));
+        assert!(!is_valid_firewall_ip("1.2.3.4; calc"));
+        assert!(!is_valid_firewall_ip("1.2.3.4'"));
+        assert!(!is_valid_firewall_ip("$(calc)"));
+        assert!(!is_valid_firewall_ip(&"1".repeat(46)));
+    }
 }

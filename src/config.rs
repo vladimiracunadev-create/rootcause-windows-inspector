@@ -11,6 +11,11 @@ use std::path::{Path, PathBuf};
 const DEFAULT_CONFIG_FILE: &str = "rootcause-config.json";
 const DEFAULT_APP_DIR: &str = "RootCauseInspector";
 
+/// Configuración operativa completa, agrupada por área.
+///
+/// Todos los campos llevan `#[serde(default)]`: un archivo parcial —o escrito por
+/// una versión anterior— carga sin error y los campos ausentes toman su valor por
+/// defecto. Es lo que permite añadir opciones nuevas sin migrar nada.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RootCauseConfig {
     #[serde(default)]
@@ -60,6 +65,11 @@ pub struct UiConfig {
     pub daily_report: bool,
 }
 
+/// Ritmo de captura y cuánto historial se conserva.
+///
+/// ⚠️ `refresh_interval_secs` no es solo una preferencia: las métricas de I/O y de
+/// red son **deltas por intervalo**, así que alargarlo aumenta los valores
+/// observados y hace que crucen antes los umbrales.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CollectionConfig {
     #[serde(default = "default_refresh_interval_secs")]
@@ -80,6 +90,7 @@ impl Default for CollectionConfig {
     }
 }
 
+/// Umbrales que gobiernan la clasificación de procesos y de carpetas temporales.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ThresholdsConfig {
     #[serde(default)]
@@ -88,6 +99,11 @@ pub struct ThresholdsConfig {
     pub temp: TempThresholds,
 }
 
+/// Parámetros del motor de detección de comportamiento anómalo.
+///
+/// Las listas (`trusted_process_names`, `suspicious_parent_names`…) **se
+/// reemplazan, no se extienden**: si el usuario define una, sustituye por completo
+/// a la de defecto.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnomalyConfig {
     #[serde(default = "default_true")]
@@ -161,6 +177,9 @@ impl Default for AnomalyConfig {
     }
 }
 
+/// Umbrales por proceso. Los **pesos** que cada umbral aporta al puntaje están
+/// fijos en `rules::classify_process`; aquí solo se ajusta a partir de qué valor
+/// se disparan.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProcessThresholds {
     #[serde(default = "default_process_cpu_warning")]
@@ -190,6 +209,7 @@ impl Default for ProcessThresholds {
     }
 }
 
+/// Umbrales de peso de carpetas temporales. Se aplican **por entrada**, no al total.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TempThresholds {
     #[serde(default = "default_temp_warning")]
@@ -207,6 +227,7 @@ impl Default for TempThresholds {
     }
 }
 
+/// Cuántas alertas se conservan por captura y cómo se notifican las críticas.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AlertingConfig {
     #[serde(default = "default_max_alerts")]
@@ -227,6 +248,10 @@ impl Default for AlertingConfig {
     }
 }
 
+/// Interruptores de las acciones sobre el sistema.
+///
+/// ⚠️ `automatic_actions_enabled` se declara y se serializa, pero **hoy no lo lee
+/// ningún código**: el producto no aplica remediación automática. Queda reservado.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemediationConfig {
     #[serde(default = "default_true")]
@@ -244,6 +269,9 @@ impl Default for RemediationConfig {
     }
 }
 
+/// Vigilancia del propio agente: heartbeat, cierres abruptos e integridad de la
+/// configuración. El backoff que produce es **una recomendación visible, no una
+/// restricción aplicada**.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResilienceConfig {
     #[serde(default = "default_true")]
@@ -273,6 +301,10 @@ impl Default for ResilienceConfig {
     }
 }
 
+/// Adaptador de IA opcional, **apagado por defecto**.
+///
+/// `api_key_env_var` guarda el **nombre** de la variable de entorno, nunca la
+/// clave: ningún secreto llega a este archivo.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiConfig {
     #[serde(default)]
@@ -299,6 +331,7 @@ impl Default for AiConfig {
     }
 }
 
+/// Carga, ruta y guardado de la configuración en disco.
 #[derive(Debug, Clone)]
 pub struct ConfigManager {
     path: PathBuf,
@@ -306,6 +339,11 @@ pub struct ConfigManager {
 }
 
 impl ConfigManager {
+    /// Carga la configuración; ante cualquier problema devuelve la de por defecto.
+    ///
+    /// Nunca falla: devuelve `(manager, Option<advertencia>)`. La advertencia viaja
+    /// hasta `collect_snapshot`, que la convierte en una alerta visible para el
+    /// usuario. Un JSON roto degrada el producto, no impide que arranque.
     pub fn load_or_default(app_name: &str) -> (Self, Option<String>) {
         let path = config_path(app_name);
         let path_display = path.display().to_string();
@@ -343,6 +381,8 @@ impl ConfigManager {
         }
     }
 
+    /// Materializa el archivo con los valores por defecto **solo si no existe**.
+    /// Nunca sobrescribe una configuración del usuario. Respalda `rootcause config init`.
     pub fn write_default_if_missing(app_name: &str) -> anyhow::Result<PathBuf> {
         let path = config_path(app_name);
         if path.exists() {
@@ -355,10 +395,12 @@ impl ConfigManager {
         Ok(path)
     }
 
+    /// Ruta efectiva del archivo de configuración.
     pub fn path(&self) -> &Path {
         &self.path
     }
 
+    /// Configuración ya cargada.
     pub fn config(&self) -> &RootCauseConfig {
         &self.config
     }
@@ -374,6 +416,10 @@ impl ConfigManager {
     }
 }
 
+/// Resuelve `<datos locales>/<app_name>/rootcause-config.json`.
+///
+/// Cadena de respaldo: datos locales → datos genéricos → directorio actual. Un
+/// `app_name` vacío cae a `DEFAULT_APP_DIR` para no escribir en la raíz de datos.
 pub fn config_path(app_name: &str) -> PathBuf {
     let resolved_app = if app_name.trim().is_empty() {
         DEFAULT_APP_DIR
@@ -387,6 +433,7 @@ pub fn config_path(app_name: &str) -> PathBuf {
         .join(DEFAULT_CONFIG_FILE)
 }
 
+/// Serializa la configuración por defecto completa, con formato legible.
 pub fn example_config_json() -> anyhow::Result<String> {
     Ok(serde_json::to_string_pretty(&RootCauseConfig::default())?)
 }

@@ -26,24 +26,59 @@ pub struct SurfaceSpec {
     pub summary_noun: &'static str,
 }
 
+/// Resultado de comparar una superficie contra su baseline.
+///
+/// Existe para distinguir dos situaciones que antes colapsaban en el mismo
+/// `false` y eran indistinguibles para el llamador: "es la primera foto" (sano y
+/// esperado) y "no se pudo leer la baseline" (la detección se quedó ciega).
+///
+/// Confundirlas es el peor modo de fallo posible en un producto cuyo argumento
+/// central es detectar cambios: no avisa de menos, **parece funcionar**.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiffOutcome {
+    /// No había baseline previa: se sembró en silencio con el estado actual.
+    /// Es el comportamiento correcto en la primera ejecución.
+    Seeded,
+    /// Se comparó contra una baseline existente. Los ítems quedan anotados.
+    Compared,
+    /// No se pudo leer la baseline (almacenamiento inaccesible o corrupto).
+    /// **No se sembró nada** y no hay detección de cambios en este ciclo.
+    Unavailable,
+}
+
+impl DiffOutcome {
+    /// `true` solo si hubo comparación real contra una baseline previa.
+    pub fn compared(self) -> bool {
+        matches!(self, Self::Compared)
+    }
+
+    /// `true` si el diff no pudo realizarse por un fallo de almacenamiento.
+    /// El llamador debe hacerlo visible al usuario, no ignorarlo.
+    pub fn is_unavailable(self) -> bool {
+        matches!(self, Self::Unavailable)
+    }
+}
+
 /// Compara `items` contra la baseline de la superficie y los anota con su
 /// estado de cambio. Si la baseline está vacía (primera vez), la siembra con el
 /// estado actual y no marca nada. Añade ítems sintéticos para los eliminados.
-/// Devuelve `true` si había una baseline previa contra la que comparar.
+///
+/// Ver [`DiffOutcome`] para la diferencia —importante— entre "primera foto" y
+/// "no se pudo leer la baseline".
 pub fn diff_surface(
     store: &PersistenceStore,
     surface_id: &str,
     items: &mut Vec<WatchedItem>,
-) -> bool {
+) -> DiffOutcome {
     let baseline = match store.load_baseline(surface_id) {
         Ok(baseline) => baseline,
-        Err(_) => return false,
+        Err(_) => return DiffOutcome::Unavailable,
     };
 
     if baseline.is_empty() {
         // Primera foto: aceptar todo como baseline "buena conocida".
         let _ = store.replace_baseline(surface_id, items);
-        return false;
+        return DiffOutcome::Seeded;
     }
 
     let mut current_keys = HashSet::new();
@@ -65,7 +100,7 @@ pub fn diff_surface(
         }
     }
 
-    true
+    DiffOutcome::Compared
 }
 
 /// Construye un evento de anomalía para un ítem cambiado. A diferencia de las
@@ -134,4 +169,83 @@ pub fn surface_change_event(
             },
         ],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(key: &str, value: &str) -> WatchedItem {
+        WatchedItem {
+            key: key.to_owned(),
+            value: value.to_owned(),
+            label: key.to_owned(),
+            detail: String::new(),
+            ..Default::default()
+        }
+    }
+
+    const SPEC: SurfaceSpec = SurfaceSpec {
+        id: "test",
+        title_added: "Nuevo",
+        title_modified: "Modificado",
+        title_removed: "Eliminado",
+        summary_noun: "El elemento",
+    };
+
+    #[test]
+    fn seeded_y_unavailable_no_se_confunden_con_compared() {
+        // Es la distinción que evita que un fallo de almacenamiento deje la
+        // detección ciega sin que nada lo indique.
+        assert!(DiffOutcome::Compared.compared());
+        assert!(!DiffOutcome::Seeded.compared());
+        assert!(!DiffOutcome::Unavailable.compared());
+
+        assert!(DiffOutcome::Unavailable.is_unavailable());
+        assert!(!DiffOutcome::Seeded.is_unavailable());
+        assert!(!DiffOutcome::Compared.is_unavailable());
+    }
+
+    #[test]
+    fn item_sin_cambio_no_genera_evento() {
+        let sin_cambio = item("svc", r"auto|C:\a.exe");
+        assert!(surface_change_event(Utc::now(), &SPEC, &sin_cambio).is_none());
+    }
+
+    #[test]
+    fn severidad_por_tipo_de_cambio() {
+        let now = Utc::now();
+
+        let mut nuevo = item("svc", "auto");
+        nuevo.change_status = PersistenceChange::Added;
+        let ev = surface_change_event(now, &SPEC, &nuevo).expect("alta genera evento");
+        assert_eq!(ev.kind, "test-change");
+        assert_eq!(ev.severity, RiskLevel::High);
+
+        let mut modificado = item("svc", "manual");
+        modificado.change_status = PersistenceChange::Modified;
+        let ev = surface_change_event(now, &SPEC, &modificado).expect("cambio genera evento");
+        assert_eq!(ev.severity, RiskLevel::High);
+
+        // Que algo desaparezca suele ser una desinstalación legítima: menos grave
+        // que una aparición o una modificación.
+        let mut eliminado = item("svc", "auto");
+        eliminado.change_status = PersistenceChange::Removed;
+        let ev = surface_change_event(now, &SPEC, &eliminado).expect("baja genera evento");
+        assert_eq!(ev.severity, RiskLevel::Medium);
+        assert!(ev.score < 60);
+    }
+
+    #[test]
+    fn evento_lleva_evidencia_del_cambio() {
+        let mut nuevo = item("svc", "auto");
+        nuevo.change_status = PersistenceChange::Added;
+        let ev = surface_change_event(Utc::now(), &SPEC, &nuevo).expect("evento");
+        let cambio = ev
+            .evidence
+            .iter()
+            .find(|e| e.kind == "change")
+            .expect("la evidencia incluye el tipo de cambio");
+        assert_eq!(cambio.value, "NUEVA");
+    }
 }

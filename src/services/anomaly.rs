@@ -37,6 +37,13 @@ struct ScriptState {
     repeats: u8,
 }
 
+/// Estado entre capturas del detector de anomalías.
+///
+/// Es lo que permite detectar lo que una sola muestra no revela: rachas
+/// sostenidas, procesos que reaparecen y scripts que se repiten. Los tres mapas
+/// se purgan al final de cada `analyze` — por presencia el indexado por PID, por
+/// antigüedad los otros dos, porque su clave debe sobrevivir a la muerte del
+/// proceso.
 #[derive(Default)]
 pub struct AnomalyTracker {
     process_history: HashMap<u32, ProcessHistory>,
@@ -44,6 +51,8 @@ pub struct AnomalyTracker {
     script_history: HashMap<String, ScriptState>,
 }
 
+/// Entradas de una pasada de detección. Agrupadas en un struct para no arrastrar
+/// seis parámetros con vida `'a` por la firma.
 pub struct DetectionInput<'a> {
     pub collected_at: DateTime<Utc>,
     pub processes: &'a [ProcessInsight],
@@ -117,6 +126,12 @@ impl AnomalyTracker {
         }
     }
 
+    /// Evalúa las once señales por proceso y correlaciona las que comparten contexto.
+    ///
+    /// Devuelve vacío de inmediato si la detección está desactivada. Actualiza las
+    /// rachas de cada proceso, emite un evento por señal disparada y añade los
+    /// eventos correlacionados. Al terminar purga el estado de los procesos que ya
+    /// no existen y de las firmas fuera de la ventana.
     pub fn analyze(&mut self, input: DetectionInput<'_>) -> Vec<AnomalyEvent> {
         if !input.config.enabled {
             return Vec::new();

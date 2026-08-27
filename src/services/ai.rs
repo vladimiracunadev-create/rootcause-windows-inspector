@@ -14,15 +14,25 @@ use serde_json::{Value, json};
 use std::env;
 use std::fs;
 
+/// Cliente del proveedor de IA. Solo se usa bajo demanda y **nunca** dentro del
+/// ciclo de captura: si falla, el incidente ya está detectado y persistido.
 pub struct AiAdvisor {
     config: AiConfig,
 }
 
 impl AiAdvisor {
+    /// Construye el asesor con la configuración de IA dada.
     pub fn new(config: AiConfig) -> Self {
         Self { config }
     }
 
+    /// Envía un incidente ya resumido al proveedor y devuelve su análisis.
+    ///
+    /// Falla con un mensaje propio y distinguible en cada condición previa: IA
+    /// desactivada, endpoint vacío o variable de entorno de la clave inexistente.
+    ///
+    /// ⚠️ **Esta llamada saca del equipo la evidencia del incidente** (nombres de
+    /// proceso, rutas, IPs y posibles fragmentos de línea de comandos).
     pub fn summarize_incident(&self, incident: &IncidentSummary) -> Result<AiIncidentAdvice> {
         if !self.config.enabled {
             bail!("La integración IA está desactivada en la configuración");
@@ -94,9 +104,11 @@ fn invoke_openai_compatible(
     fs::write(&request_path, serde_json::to_string(&payload)?)
         .with_context(|| format!("No se pudo escribir {}", request_path.display()))?;
 
-    let safe_endpoint = endpoint.replace('\'', "''");
-    let safe_key = api_key.replace('\'', "''");
-    let safe_path = request_path.display().to_string().replace('\'', "''");
+    // Escapado centralizado en `windows::escape_ps_single_quoted`: la regla de
+    // PowerShell (duplicar la comilla, nunca `\'`) vive en un solo sitio.
+    let safe_endpoint = windows::escape_ps_single_quoted(endpoint);
+    let safe_key = windows::escape_ps_single_quoted(api_key);
+    let safe_path = windows::escape_ps_single_quoted(&request_path.display().to_string());
 
     let script = format!(
         "$headers = @{{ Authorization = 'Bearer {safe_key}'; 'Content-Type' = 'application/json' }}; \

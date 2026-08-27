@@ -29,6 +29,8 @@ struct AgentStateFile {
     unexpected_stop_times: Vec<String>,
 }
 
+/// Vigilancia del propio agente: latido, cierres abruptos e integridad de la
+/// configuración. Su estado sobrevive entre ejecuciones en un archivo JSON.
 pub struct ResilienceMonitor {
     state_path: PathBuf,
     config_path: PathBuf,
@@ -39,6 +41,12 @@ pub struct ResilienceMonitor {
 }
 
 impl ResilienceMonitor {
+    /// Arranca el monitor y **evalúa el cierre anterior**.
+    ///
+    /// Lee el estado previo: si quedó con `clean_shutdown = false`, el proceso murió
+    /// sin desenrollar y se registra un cierre abrupto. Si se acumulan
+    /// `max_restarts_in_window` dentro de la ventana, activa el backoff recomendado.
+    /// Después marca el arranque actual como "sucio" hasta que `shutdown` lo cierre.
     pub fn new(app_name: &str, config_path: &Path, config: &ResilienceConfig) -> Result<Self> {
         let base_dir = dirs::data_local_dir()
             .or_else(dirs::data_dir)
@@ -180,10 +188,13 @@ impl ResilienceMonitor {
         Ok(monitor)
     }
 
+    /// Estado de salud actual del agente, tal como lo consumen la GUI y el CLI.
     pub fn health(&self) -> &AgentHealth {
         &self.health
     }
 
+    /// Registros de auditoría derivados del arranque: inicio, recuperación tras
+    /// cierre abrupto, cambio de configuración y activación de backoff.
     pub fn startup_audits(&self) -> Vec<AuditRecord> {
         let mut records = vec![AuditRecord {
             occurred_at: self.health.last_start_at.clone(),
@@ -231,6 +242,12 @@ impl ResilienceMonitor {
         records
     }
 
+    /// Marca de vida del agente y comprobación de integridad de la configuración.
+    ///
+    /// Se llama en cada captura, pero **solo escribe a disco** cuando ha pasado
+    /// `heartbeat_interval_secs` desde la última vez. Si la huella del archivo de
+    /// configuración cambió durante la ejecución, degrada el estado y devuelve la
+    /// auditoría correspondiente.
     pub fn heartbeat(&mut self) -> Result<Vec<AuditRecord>> {
         if !self.config.enabled {
             return Ok(Vec::new());
@@ -280,6 +297,11 @@ impl ResilienceMonitor {
         Ok(audits)
     }
 
+    /// Registra un cierre limpio.
+    ///
+    /// Es lo único que pone `clean_shutdown = true`. Si el proceso muere sin llegar
+    /// aquí, el siguiente arranque lo detecta como cierre abrupto — por eso el `Drop`
+    /// de `InspectorService` lo invoca.
     pub fn shutdown(&mut self) -> Result<AuditRecord> {
         let now = Utc::now();
         self.state.clean_shutdown = true;

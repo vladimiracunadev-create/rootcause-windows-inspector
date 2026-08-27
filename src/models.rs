@@ -41,6 +41,7 @@ pub enum RiskLevel {
 }
 
 impl RiskLevel {
+    /// Etiqueta humana en español para UI y CLI.
     pub fn label(self) -> &'static str {
         match self {
             Self::Low => "Bajo",
@@ -50,6 +51,9 @@ impl RiskLevel {
         }
     }
 
+    /// Proyecta el riesgo sobre el semáforo general de tres estados.
+    /// `High` y `Critical` colapsan ambos en `Critical`: para el veredicto
+    /// visible no hay diferencia práctica entre "alto" y "crítico".
     pub fn to_severity(self) -> Severity {
         match self {
             Self::Low => Severity::Healthy,
@@ -69,6 +73,7 @@ pub enum AgentStatus {
 }
 
 impl AgentStatus {
+    /// Etiqueta humana en español para UI y CLI.
     pub fn label(self) -> &'static str {
         match self {
             Self::Healthy => "Saludable",
