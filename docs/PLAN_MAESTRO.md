@@ -35,7 +35,7 @@ RootCause         → ¿cuál es la CAUSA RAÍZ? (diagnóstico interpretado + ac
 |---|---|
 | ~~No monitorea entradas de autostart/registro~~ ✅ **Resuelto** — Tab Autostart + tareas programadas (v0.11) + detección de cambios contra baseline (v0.12) | Entregado |
 | Sin firma digital → SmartScreen en primera ejecución | → Fase 6: firma digital |
-| Solo 1 test unitario | → Fase 3: tests para funciones críticas |
+| ~~Solo 1 test unitario~~ ⚠️ **Desactualizado**: hay 37 tests. La deuda real es de *distribución* — faltan en `persistence.rs`, `report.rs` y `clean_user_temp` | → Fase 3: ver `docs/system-documentation/12-testing-and-quality.md` §5 |
 | ~~Sin configuración de umbrales por el usuario~~ ✅ resuelto | editable en el tab Configuración (v0.15) |
 | Binario único — no hay opción ligera para sysadmins | → Fase 2: edición CLI-only |
 
@@ -126,13 +126,13 @@ windows-service = { version = "0.6", optional = true }
 
 | Tarea | Impacto | Esfuerzo |
 |---|---|---|
-| Consolidar `is_public_ip()` duplicada en `network.rs`+`etl.rs` | Elimina riesgo de divergencia | Bajo |
+| ~~Consolidar `is_public_ip()` duplicada en `network.rs`+`etl.rs`~~ ✅ **Resuelto** — `etl.rs` reutiliza `network::is_public_ip` | — | — |
 | Constantes para umbrales (`CPU_HIGH_PCT`, `RAM_HIGH_MB`, etc.) | Código legible, cambios en un lugar | Bajo |
-| Fix `.expect("regex válida")` en `etl.rs:372` → `OnceLock` | Elimina único panic potencial | Bajo |
-| Limpiar baselines I/O de PIDs muertos | Evita crecimiento de HashMap | Bajo |
+| ~~Fix `.expect("regex válida")` en `etl.rs` → `OnceLock`~~ ✅ **Resuelto** — `public_ipv4_regex` usa `OnceLock` | — | — |
+| ~~Limpiar baselines I/O de PIDs muertos~~ ✅ **Resuelto** — `retain` en `collect_snapshot` y en los tres mapas de `AnomalyTracker` | — | — |
 | Tests unitarios para funciones críticas | Detectar regresiones en releases | Medio |
-| Dividir `app.rs` (2,973 líneas) en submódulos | Mantenibilidad a largo plazo | Medio |
-| Retención en SQLite (mantener solo últimas 1000 filas) | Evita crecimiento indefinido de la DB | Bajo |
+| Dividir `app.rs` (**6 998** líneas, 40 % del código) en submódulos | Mantenibilidad a largo plazo | Medio |
+| ~~Retención en SQLite (últimas 1000 filas)~~ ✅ **Resuelto** — `trim_snapshots` y `trim_incidents` | — | — |
 
 #### Decisión pendiente: SQLite vs JSON
 

@@ -415,6 +415,42 @@ rootcause-windows-inspector/
 
 ---
 
+## 📘 Documentación del sistema
+
+La documentación técnica, funcional, arquitectónica y operativa del proyecto —pensada para
+incorporación de desarrolladores, consulta técnica y auditoría— vive en
+[`docs/system-documentation/`](docs/system-documentation/README.md):
+
+- [Índice general de documentación](docs/system-documentation/README.md)
+- [Descripción general](docs/system-documentation/01-system-overview.md)
+- [Instalación y ejecución](docs/system-documentation/02-installation-and-execution.md)
+- [Arquitectura](docs/system-documentation/03-architecture.md)
+- [Mapa completo del código](docs/system-documentation/04-code-map.md)
+- [Referencia técnica](docs/system-documentation/05-technical-reference.md)
+- [Explicación profunda del código](docs/system-documentation/06-deep-code-explanation.md)
+- [Base de datos](docs/system-documentation/07-database.md)
+- [Flujo de datos](docs/system-documentation/08-data-flow.md)
+- [APIs e integraciones](docs/system-documentation/09-apis-and-integrations.md)
+- [Configuración](docs/system-documentation/10-configuration.md)
+- [Seguridad](docs/system-documentation/11-security.md)
+- [Pruebas y calidad](docs/system-documentation/12-testing-and-quality.md)
+- [Despliegue y operación](docs/system-documentation/13-deployment-and-operations.md)
+- [Solución de problemas](docs/system-documentation/14-troubleshooting.md)
+- [Riesgos y deuda técnica](docs/system-documentation/15-risks-and-technical-debt.md)
+- [Glosario](docs/system-documentation/16-glossary.md)
+- [Resumen ejecutivo](docs/system-documentation/17-executive-summary.md)
+- [Guía para nuevos desarrolladores](docs/system-documentation/18-new-developer-guide.md)
+- [Matriz de trazabilidad](docs/system-documentation/19-traceability-matrix.md)
+- [Documentos en PDF](docs/system-documentation/pdf/)
+
+Los Markdown son la **fuente única**; los PDF se regeneran con:
+
+```powershell
+python scripts/build-docs-pdf.py
+```
+
+---
+
 ## 📚 Rutas de lectura recomendadas
 
 | Perfil | Documento |
@@ -425,6 +461,7 @@ rootcause-windows-inspector/
 | 🔬 Arquitectura | [`docs/ARQUITECTURA_ESCALABILIDAD.md`](docs/ARQUITECTURA_ESCALABILIDAD.md) · [`docs/ARQUITECTURA_EVOLUTIVA.md`](docs/ARQUITECTURA_EVOLUTIVA.md) |
 | 🛡️ Evolucion y resiliencia | [`docs/requirements/README.md`](docs/requirements/README.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 | 📋 Release | [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md) |
+| 🧭 Auditor / IA | [`docs/system-documentation/README.md`](docs/system-documentation/README.md) · [`docs/system-documentation/19-traceability-matrix.md`](docs/system-documentation/19-traceability-matrix.md) |
 | 📑 Todo | [`docs/INDEX.md`](docs/INDEX.md) |
 
 ---

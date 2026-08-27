@@ -6,6 +6,23 @@ Este índice organiza la documentación del proyecto por perfil de lectura y por
 
 ---
 
+## 📘 Documentación del sistema (técnica, arquitectónica y de auditoría)
+
+Conjunto de 20 documentos orientados a **comprender el sistema**: incorporación de
+desarrolladores, consulta técnica detallada y auditoría. Complementa —no reemplaza— la
+documentación de producto listada más abajo.
+
+- [**Índice general**](system-documentation/README.md) ← portada y convenciones
+- [Descripción general](system-documentation/01-system-overview.md) · [Instalación y ejecución](system-documentation/02-installation-and-execution.md) · [Arquitectura](system-documentation/03-architecture.md)
+- [Mapa del código](system-documentation/04-code-map.md) · [Referencia técnica](system-documentation/05-technical-reference.md) · [Explicación profunda](system-documentation/06-deep-code-explanation.md)
+- [Base de datos](system-documentation/07-database.md) · [Flujo de datos](system-documentation/08-data-flow.md) · [APIs e integraciones](system-documentation/09-apis-and-integrations.md)
+- [Configuración](system-documentation/10-configuration.md) · [Seguridad](system-documentation/11-security.md) · [Pruebas y calidad](system-documentation/12-testing-and-quality.md)
+- [Despliegue y operación](system-documentation/13-deployment-and-operations.md) · [Solución de problemas](system-documentation/14-troubleshooting.md) · [Riesgos y deuda técnica](system-documentation/15-risks-and-technical-debt.md)
+- [Glosario](system-documentation/16-glossary.md) · [Resumen ejecutivo](system-documentation/17-executive-summary.md) · [Guía para nuevos desarrolladores](system-documentation/18-new-developer-guide.md) · [Matriz de trazabilidad](system-documentation/19-traceability-matrix.md)
+- [Versión PDF de todos los documentos](system-documentation/pdf/)
+
+---
+
 ## 👤 Lectura rápida según perfil
 
 ### Usuario final o dueño del problema
