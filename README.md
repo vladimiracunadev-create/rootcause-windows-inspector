@@ -33,6 +33,8 @@ Es un **sensor forense y de apoyo a la decisión**, no un antivirus ni un EDR: n
 
 > 🛡️ **Qué detecta hoy, amenaza por amenaza (con honestidad):** [`docs/DETECCION_AMENAZAS.md`](docs/DETECCION_AMENAZAS.md)
 
+> 🐧 **Edición hermana para estaciones Linux:** [rootcause-linux-inspector](https://github.com/vladimiracunadev-create/rootcause-linux-inspector) — captura puntual de CPU, RAM, disco raíz, procesos y red con cobertura declarada, en Python + Tk. Estado **alfa**.
+
 ---
 
 ## ⚡ Inicio rápido
